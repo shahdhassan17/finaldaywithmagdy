@@ -8,7 +8,11 @@ pipeline {
     }
 
     environment {
-        DEPLOY_ENV = "${env.BRANCH_NAME == 'main' ? 'production' : (env.BRANCH_NAME == 'stg' ? 'staging' : (env.BRANCH_NAME == 'dev' ? 'dev' : 'unknown'))}"
+        DEPLOY_ENV   = "${env.BRANCH_NAME == 'main' ? 'production' : (env.BRANCH_NAME == 'stg' ? 'staging' : (env.BRANCH_NAME == 'dev' ? 'dev' : 'unknown'))}"
+        DOCKER_IMAGE = 'shahdhassan17/finaldaywithmagdy'
+        ENV_TAG      = "${env.BRANCH_NAME == 'main' ? 'latest' : (env.BRANCH_NAME == 'stg' ? 'staging' : 'dev')}"
+        BUILD_TAG_ID = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+        DOCKERHUB    = credentials('dockerhub-creds')
     }
 
     stages {
@@ -24,15 +28,39 @@ pipeline {
             }
         }
 
-        stage('Build') {
-            steps {
-                sh 'echo Building for ${DEPLOY_ENV}'
-            }
-        }
-
         stage('Test') {
             steps {
                 sh 'echo Running tests on ${DEPLOY_ENV}'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build -t ${DOCKER_IMAGE}:${BUILD_TAG_ID} -t ${DOCKER_IMAGE}:${ENV_TAG} .
+                '''
+            }
+        }
+
+        stage('Approval') {
+            when {
+                allOf {
+                    branch 'main'
+                    environment name: 'DEPLOY_ENV', value: 'production'
+                }
+            }
+            steps {
+                input message: 'Push image and deploy to production?', ok: 'Approve'
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                sh '''
+                    echo "$DOCKERHUB_PSW" | docker login -u "$DOCKERHUB_USR" --password-stdin
+                    docker push ${DOCKER_IMAGE}:${BUILD_TAG_ID}
+                    docker push ${DOCKER_IMAGE}:${ENV_TAG}
+                '''
             }
         }
 
@@ -44,7 +72,7 @@ pipeline {
                 }
             }
             steps {
-                sh 'echo Deploying to DEV'
+                sh 'echo Deploying ${DOCKER_IMAGE}:${BUILD_TAG_ID} to DEV'
             }
         }
 
@@ -56,7 +84,7 @@ pipeline {
                 }
             }
             steps {
-                sh 'echo Deploying to STAGING'
+                sh 'echo Deploying ${DOCKER_IMAGE}:${BUILD_TAG_ID} to STAGING'
             }
         }
 
@@ -69,18 +97,6 @@ pipeline {
             }
         }
 
-        stage('Approval') {
-            when {
-                allOf {
-                    branch 'main'
-                    environment name: 'DEPLOY_ENV', value: 'production'
-                }
-            }
-            steps {
-                input message: 'Deploy to production?', ok: 'Deploy'
-            }
-        }
-
         stage('Deploy to Production') {
             when {
                 allOf {
@@ -89,7 +105,7 @@ pipeline {
                 }
             }
             steps {
-                sh 'echo Deploying to PRODUCTION'
+                sh 'echo Deploying ${DOCKER_IMAGE}:${BUILD_TAG_ID} to PRODUCTION'
             }
         }
     }
@@ -102,6 +118,7 @@ pipeline {
             echo "Pipeline failed on ${env.DEPLOY_ENV}"
         }
         always {
+            sh 'docker logout || true'
             cleanWs()
         }
     }
