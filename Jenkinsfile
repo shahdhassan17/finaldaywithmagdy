@@ -9,7 +9,7 @@ pipeline {
 
     environment {
         DEPLOY_ENV   = "${env.BRANCH_NAME == 'main' ? 'production' : (env.BRANCH_NAME == 'stg' ? 'staging' : (env.BRANCH_NAME == 'dev' ? 'dev' : 'unknown'))}"
-        DOCKER_IMAGE = 'shahdhassan17/finaldaywithmagdy'
+        DOCKER_IMAGE = 'shahd1792/finaldaywithmagdy'
         ENV_TAG      = "${env.BRANCH_NAME == 'main' ? 'latest' : (env.BRANCH_NAME == 'stg' ? 'staging' : 'dev')}"
         BUILD_TAG_ID = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
         DOCKERHUB    = credentials('dockerhub-creds')
@@ -115,11 +115,17 @@ pipeline {
             echo "Pipeline succeeded on ${env.DEPLOY_ENV}"
         }
         failure {
-            echo "Pipeline failed on ${env.DEPLOY_ENV}"
+            echo "Pipeline failed on branch ${env.BRANCH_NAME}"
         }
         always {
-            sh 'docker logout || true'
-            cleanWs()
+            script {
+                try {
+                    sh 'docker logout || true'
+                    cleanWs()
+                } catch (err) {
+                    echo "Cleanup skipped: ${err.getMessage()}"
+                }
+            }
         }
     }
 }
