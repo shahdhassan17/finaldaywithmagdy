@@ -2,8 +2,8 @@ pipeline {
     agent any
 
     environment {
-        DEPLOY_ENV = 'dev'
-        EXPECTED_BRANCH = 'dev'
+        DEPLOY_ENV = 'staging'
+        EXPECTED_BRANCH = 'stg'
     }
 
     options {
@@ -24,12 +24,6 @@ pipeline {
             }
         }
 
-        stage('Checkout') {
-            steps {
-                checkout scm
-            }
-        }
-
         stage('Build') {
             steps {
                 sh 'echo Building for ${DEPLOY_ENV}'
@@ -38,19 +32,28 @@ pipeline {
 
         stage('Test') {
             steps {
-                sh 'echo Running tests'
+                sh 'echo Running unit and integration tests'
             }
         }
 
-        stage('Deploy to Dev') {
+        stage('Deploy to Staging') {
             when {
                 allOf {
-                    branch 'dev'
-                    environment name: 'DEPLOY_ENV', value: 'dev'
+                    branch 'stg'
+                    environment name: 'DEPLOY_ENV', value: 'staging'
                 }
             }
             steps {
-                sh 'echo Deploying to DEV'
+                sh 'echo Deploying to STAGING'
+            }
+        }
+
+        stage('Smoke Test') {
+            when {
+                environment name: 'DEPLOY_ENV', value: 'staging'
+            }
+            steps {
+                sh 'echo Running smoke tests on staging'
             }
         }
     }
