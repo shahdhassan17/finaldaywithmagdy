@@ -1,15 +1,14 @@
 pipeline {
     agent any
 
-    environment {
-        DEPLOY_ENV = 'production'
-        EXPECTED_BRANCH = 'main'
-    }
-
     options {
         timestamps()
         disableConcurrentBuilds()
         timeout(time: 30, unit: 'MINUTES')
+    }
+
+    environment {
+        DEPLOY_ENV = "${env.BRANCH_NAME == 'main' ? 'production' : (env.BRANCH_NAME == 'stg' ? 'staging' : (env.BRANCH_NAME == 'dev' ? 'dev' : 'unknown'))}"
     }
 
     stages {
@@ -18,16 +17,10 @@ pipeline {
                 script {
                     echo "Branch: ${env.BRANCH_NAME}"
                     echo "Environment: ${env.DEPLOY_ENV}"
-                    if (env.BRANCH_NAME != env.EXPECTED_BRANCH) {
-                        error("Branch ${env.BRANCH_NAME} does not match expected branch ${env.EXPECTED_BRANCH}")
+                    if (env.DEPLOY_ENV == 'unknown') {
+                        error("Branch ${env.BRANCH_NAME} is not mapped to any environment. Allowed branches: dev, stg, main")
                     }
                 }
-            }
-        }
-
-        stage('Checkout') {
-            steps {
-                checkout scm
             }
         }
 
@@ -39,7 +32,40 @@ pipeline {
 
         stage('Test') {
             steps {
-                sh 'echo Running full test suite'
+                sh 'echo Running tests on ${DEPLOY_ENV}'
+            }
+        }
+
+        stage('Deploy to Dev') {
+            when {
+                allOf {
+                    branch 'dev'
+                    environment name: 'DEPLOY_ENV', value: 'dev'
+                }
+            }
+            steps {
+                sh 'echo Deploying to DEV'
+            }
+        }
+
+        stage('Deploy to Staging') {
+            when {
+                allOf {
+                    branch 'stg'
+                    environment name: 'DEPLOY_ENV', value: 'staging'
+                }
+            }
+            steps {
+                sh 'echo Deploying to STAGING'
+            }
+        }
+
+        stage('Smoke Test') {
+            when {
+                environment name: 'DEPLOY_ENV', value: 'staging'
+            }
+            steps {
+                sh 'echo Running smoke tests on staging'
             }
         }
 
