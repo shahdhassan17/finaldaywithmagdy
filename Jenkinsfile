@@ -2,13 +2,14 @@ pipeline {
     agent any
 
     environment {
-        DEPLOY_ENV = 'dev'
-        EXPECTED_BRANCH = 'dev'
+        DEPLOY_ENV = 'production'
+        EXPECTED_BRANCH = 'main'
     }
 
     options {
         timestamps()
         disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
     }
 
     stages {
@@ -38,19 +39,31 @@ pipeline {
 
         stage('Test') {
             steps {
-                sh 'echo Running tests'
+                sh 'echo Running full test suite'
             }
         }
 
-        stage('Deploy to Dev') {
+        stage('Approval') {
             when {
                 allOf {
-                    branch 'dev'
-                    environment name: 'DEPLOY_ENV', value: 'dev'
+                    branch 'main'
+                    environment name: 'DEPLOY_ENV', value: 'production'
                 }
             }
             steps {
-                sh 'echo Deploying to DEV'
+                input message: 'Deploy to production?', ok: 'Deploy'
+            }
+        }
+
+        stage('Deploy to Production') {
+            when {
+                allOf {
+                    branch 'main'
+                    environment name: 'DEPLOY_ENV', value: 'production'
+                }
+            }
+            steps {
+                sh 'echo Deploying to PRODUCTION'
             }
         }
     }
